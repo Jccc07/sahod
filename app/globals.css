@@ -40,3 +40,8 @@ input:not([type=checkbox]){display:block;width:100%;font-family:inherit;font-siz
 .pages{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}[aria-current=true].pages,.pages [aria-current=true]{background:var(--l);color:#11231f}
 .welcome{justify-content:center;align-items:center;text-align:center;padding:32px;background:var(--g);color:#fff}.welcome h1{font-size:40px;margin-top:12px}.welcome img{border-radius:24px}
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important;scroll-behavior:auto!important}}
+.swipe{display:flex;overflow-x:auto;scroll-snap-type:x mandatory;overscroll-behavior-x:contain;scrollbar-width:none;margin-bottom:10px}
+.swipe>div{flex:0 0 100%;scroll-snap-align:start}.swipe>div>.card{margin:0;height:100%;box-shadow:none}
+.swipe>button{flex:0 0 88px;margin-left:8px;scroll-snap-align:end;background:#dc2626;color:#fff;border-radius:20px}
+.bell{position:relative;width:44px;padding:0;border-radius:99px;display:grid;place-items:center}.bell svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.bell i{position:absolute;top:0;right:0;min-width:18px;border-radius:99px;background:#dc2626;color:#fff;font:700 11px/18px sans-serif}

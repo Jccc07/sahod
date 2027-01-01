@@ -7,6 +7,7 @@ import { useCloudState } from '@/lib/useCloudState';
 import { nextPayday } from '@/lib/payday';
 import { alerts } from '@/lib/plan';
 import { Bills, Editor, Savings, Settings, Summary } from '@/components/Tabs';
+import { Sheet } from '@/components/Sheet';
 import { HistoryModal, Row } from '@/components/History';
 
 const icons = [
@@ -22,6 +23,7 @@ export default function Home() {
   const user = ready ? account.email : '';
   const [token, setToken] = useState('');
   const [sheet, setSheet] = useState<'' | 'add' | 'deduct' | 'set'>('');
+  const [bell, setBell] = useState(false);
   const pager = useRef<HTMLDivElement>(null);
   const [status, setStatus] = useState('');
   const [all, setAll] = useState(false);
@@ -67,6 +69,7 @@ export default function Home() {
   const tabs = ['Home', 'Summary', 'Savings', 'Bills'];
   const go = (i: number) => pager.current?.scrollTo({ left: i * pager.current.clientWidth, behavior: 'smooth' });
   const reminders = user ? alerts(s, new Date()) : [];
+  if (s.skip.length) reminders.push(`${s.skip.length} email(s) could not be read. Check your total.`);
 
   if (!user) return (
     <main className="welcome">
@@ -91,12 +94,15 @@ export default function Home() {
       </>}
     </header>
   );
-  const notices = reminders.length > 0 && <><h2>Reminders</h2>{reminders.map(r => <p className="notice" key={r}>{r}</p>)}</>;
 
   return (
     <main>
       <div className="top">
         <img src="/logo.svg" width={36} alt="" /><b>Sahod</b>
+        <button className="bell" aria-label={`Reminders: ${reminders.length}`} onClick={() => setBell(true)}>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9a6 6 0 0 1 12 0c0 6 2 8 2 8H4s2-2 2-8M10 21h4" /></svg>
+          {reminders.length > 0 && <i>{reminders.length}</i>}
+        </button>
         <button className={`pill ${token ? '' : 'off'}`} onClick={() => (token ? sync(token, s, user) : login())}>{token ? 'Auto-checking email' : 'Reconnect Gmail'}</button>
       </div>
       {note && <p className="notice">{note}</p>}
@@ -104,8 +110,6 @@ export default function Home() {
         <section>
           {hero}
           <small>{status}</small>
-          {s.skip.length > 0 && <p className="notice">{s.skip.length} email(s) could not be read. Check your total.</p>}
-          {notices}
           <h2>Recent activity</h2>
           <div className="card">
             <ul>{s.hist.slice(0, 5).map((e, i) => <Row key={i} e={e} />)}</ul>
@@ -114,13 +118,18 @@ export default function Home() {
           <h2>Settings</h2>
           <Settings s={s} set={setS} signOut={() => supabase?.auth.signOut()} />
         </section>
-        <section><h2>At a glance</h2>{hero}<Summary s={s} />{notices}</section>
+        <section><h2>At a glance</h2>{hero}<Summary s={s} /></section>
         <section><Savings s={s} set={setS} /></section>
         <section><Bills s={s} set={setS} /></section>
       </div>
       <nav>
         {tabs.map((t, i) => <button key={t} aria-label={t} aria-current={t === tab} onClick={() => go(i)}><svg viewBox="0 0 24 24" aria-hidden="true"><path d={icons[i]} /></svg></button>)}
       </nav>
+      {bell && <Sheet label="Reminders" close={() => setBell(false)}>
+        {reminders.map(r => <p className="notice" key={r}>{r}</p>)}
+        {!reminders.length && <p>You’re all caught up.</p>}
+        <button className="wide" onClick={() => setBell(false)}>Close</button>
+      </Sheet>}
       {all && <HistoryModal entries={s.hist} close={() => setAll(false)} />}
       {sheet && <Editor key={sheet} title={{ add: 'Add money', deduct: 'Deduct money', set: 'Set total amount' }[sheet]} close={() => setSheet('')}
         fields={sheet === 'set' ? [['Amount', '']] : [['Amount', ''], ['What for? (optional)', '', 'text']]}
