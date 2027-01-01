@@ -18,3 +18,9 @@ export function applyEmail(s: State, id: string, delta: number | null, t: number
   return { ...s, seen, bal, hist };
 }
 export const peso = (c: number) => (c / 100).toLocaleString('en-PH', { style: 'currency', currency: 'PHP' });
+
+/** Add or deduct by hand. The email cutoff (anchor) stays, so unread transactions still count. */
+export function adjust(s: State, delta: number, note: string, t = Date.now()): State {
+  const bal = (s.bal ?? 0) + delta;
+  return { ...s, bal, hist: [{ type: 'Edit', delta, bal, t, note }, ...s.hist] };
+}
