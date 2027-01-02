@@ -16,7 +16,7 @@ test('ignores old and repeated emails', () => {
   expect(applyEmail(once, 'b', -500, 20, '').bal).toBe(99500);
 });
 
-import { alerts, added, addSaving, finished, toggleBill, billTotal, reached, togglePlan, toggleSaving } from './plan';
+import { alerts, added, setTyped, finished, toggleBill, billTotal, reached, togglePlan, toggleSaving } from './plan';
 test('bills: half per cutoff, reversible, reminded', () => {
   const s = { ...fresh(), bills: [{ name: 'Net', amt: 800000, day: 12 }] };
   const set = togglePlan(s, 'k');
@@ -26,14 +26,15 @@ test('bills: half per cutoff, reversible, reminded', () => {
   expect(alerts(s, new Date(2027, 2, 11))[0]).toContain('tomorrow');
 });
 
-test('savings: partial amount, then checkbox adds the rest', () => {
+test('savings: typed amounts lock the switch and can be removed', () => {
   const s = { ...fresh(), save: [{ name: 'Travel', amt: 0, goal: 200000 }] };
-  const part = addSaving(s, 0, 'k', 50000);
+  const part = setTyped(s, 0, 'k', -1, 50000);
+  expect(toggleSaving(part, 0, 'k').save[0].amt).toBe(50000);
   expect(reached(part.save[0], 'k')).toBe(false);
-  const full = toggleSaving(part, 0, 'k');
-  expect(full.save[0].amt).toBe(200000);
-  expect(added(toggleSaving(full, 0, 'k').save[0], 'k')).toBe(50000);
-  expect(reached(addSaving(s, 0, 'k', 300000).save[0], 'k')).toBe(true);
+  expect(reached(setTyped(part, 0, 'k', 0, 300000).save[0], 'k')).toBe(true);
+  const undone = setTyped(part, 0, 'k', 0, 0);
+  expect(added(undone.save[0], 'k')).toBe(0);
+  expect(toggleSaving(undone, 0, 'k').save[0].amt).toBe(200000);
 });
 
 test('installment ends after its last payment', () => {

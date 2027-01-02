@@ -3,7 +3,7 @@ import { Sheet } from './Sheet';
 import { Swipe } from './Swipe';
 import { peso, State } from '@/lib/budget';
 import { nextPayday } from '@/lib/payday';
-import { added, addSaving, billTotal, dueDate, finished, monthKey, paidCount, reached, share, toggleBill, undoAdded, togglePlan, toggleSaving, toPay } from '@/lib/plan';
+import { added, billTotal, dueDate, finished, monthKey, paidCount, reached, share, toggleBill, setTyped, typed, togglePlan, toggleSaving, toPay } from '@/lib/plan';
 
 type Props = { s: State; set: (s: State) => void };
 export type Field = [label: string, value: string, type?: string];
@@ -28,7 +28,7 @@ const put = <T,>(list: T[], i: number, item: T) => (i < list.length ? list.map((
 
 export function Savings({ s, set }: Props) {
   const [edit, setEdit] = useState<number | null>(null);
-  const [adding, setAdding] = useState<number | null>(null);
+  const [entry, setEntry] = useState<{ i: number; n: number } | null>(null);
   const { key } = nextPayday(new Date(), s.pay, s.hol);
   const x = edit === null ? undefined : s.save[edit];
   return (<>
@@ -38,17 +38,23 @@ export function Savings({ s, set }: Props) {
       <Swipe key={`${i}-${s.save.length}`} label={g.name} remove={() => set({ ...s, save: s.save.filter((_, n) => n !== i) })}>
       <div className="card goal">
         <button className="head" onClick={() => setEdit(i)}><span>{g.name}<small>Tap to edit</small></span><b>{peso(g.amt)}</b></button>
-        {added(g, key) > 0 && <p className="added">Added this cutoff: <b>{peso(added(g, key))}</b>{g.goal > added(g, key) && ` of ${peso(g.goal)}`}
-          {(g.extra?.[key] ?? 0) > 0 && <button onClick={() => set(undoAdded(s, i, key))}>Undo typed</button>}</p>}
-        {g.goal > 0 && <label className="switch"><span>{reached(g, key) ? 'Goal reached this cutoff' : `Add ${peso(g.goal - added(g, key))} to reach goal`}</span>
-          <input type="checkbox" role="switch" checked={reached(g, key)} disabled={reached(g, key) && g.done?.[key] === undefined} onChange={() => set(toggleSaving(s, i, key))} /></label>}
-        <button className="wide" onClick={() => setAdding(i)}>+ Add amount</button>
+        {g.goal > 0 && <label className="switch"><span>{peso(g.goal)} per cutoff
+          <small>{reached(g, key) ? 'Reached this cutoff' : typed(g, key).length ? 'Locked: you added a smaller amount' : 'Not yet saved'}</small></span>
+          <input type="checkbox" role="switch" checked={reached(g, key)} disabled={typed(g, key).length > 0} onChange={() => set(toggleSaving(s, i, key))} /></label>}
+        {added(g, key) > 0 && <p className="added">Added this cutoff: <b>{peso(added(g, key))}</b></p>}
+        <ul>{typed(g, key).map((value, n) => (
+          <li key={n}><span className="grow">{peso(value)}</span>
+            <button onClick={() => setEntry({ i, n })}>Edit</button>
+            <button className="danger" onClick={() => set(setTyped(s, i, key, n, 0))}>Delete</button></li>
+        ))}</ul>
+        <button className="wide" onClick={() => setEntry({ i, n: -1 })}>+ Add amount</button>
       </div>
       </Swipe>
     ))}
     <button className="wide dashed" onClick={() => setEdit(s.save.length)}>+ New savings goal</button>
-    {adding !== null && <Editor title={`Add to ${s.save[adding].name}`} close={() => setAdding(null)} fields={[['Amount', '']]}
-      done={([v]) => { if (cents(v) > 0) set(addSaving(s, adding, key, cents(v))); }} />}
+    {entry && <Editor title={`${entry.n < 0 ? 'Add to' : 'Edit amount in'} ${s.save[entry.i].name}`} close={() => setEntry(null)}
+      fields={[['Amount', entry.n < 0 ? '' : String(typed(s.save[entry.i], key)[entry.n] / 100)]]}
+      done={([v]) => { if (cents(v) > 0) set(setTyped(s, entry.i, key, entry.n, cents(v))); }} />}
     {edit !== null && <Editor title="Savings" close={() => setEdit(null)}
       fields={[['Name', x?.name ?? '', 'text'], ['Current amount', x ? String(x.amt / 100) : ''], ['Save per cutoff (optional)', x?.goal ? String(x.goal / 100) : '']]}
       done={([name, amt, goal]) => set({ ...s, save: put(s.save, edit, { ...x, name: name || 'Savings', amt: cents(amt), goal: cents(goal) }) })}

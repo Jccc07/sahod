@@ -12,26 +12,29 @@ export const billTotal = (s: State, now = new Date()) => s.bills.filter(b => act
 export const share = (s: State) => Math.ceil(billTotal(s) / s.pay.length);
 export const toPay = (s: State, now: Date) => s.bills.filter(b => !finished(b) && b.paid?.[monthKey(now)] === undefined).reduce((a, b) => a + b.amt, 0);
 
-/** Everything added to a goal this cutoff: by the checkbox plus typed amounts. */
-export const added = (x: Saving, key: string) => (x.done?.[key] ?? 0) + (x.extra?.[key] ?? 0);
-export const reached = (x: Saving, key: string) => x.done?.[key] !== undefined || (x.goal > 0 && added(x, key) >= x.goal);
+type Goal = Saving & { log?: Record<string, number[]> };
+/** Amounts typed in this cutoff. `extra` is how an earlier version stored them. */
+export const typed = (x: Goal, key: string) => x.log?.[key] ?? (x.extra?.[key] ? [x.extra[key]] : []);
+export const added = (x: Goal, key: string) => typed(x, key).reduce((a, b) => a + b, x.done?.[key] ?? 0);
+export const reached = (x: Goal, key: string) => x.done?.[key] !== undefined || (x.goal > 0 && added(x, key) >= x.goal);
 
-const change = (s: State, i: number, fn: (x: Saving) => Saving): State => ({ ...s, save: s.save.map((x, n) => (n === i ? fn(x) : x)) });
+const change = (s: State, i: number, fn: (x: Goal) => Goal): State => ({ ...s, save: s.save.map((x, n) => (n === i ? fn(x) : x)) });
+/** The switch is locked once an amount has been typed for this cutoff. */
 export const toggleSaving = (s: State, i: number, key: string) => change(s, i, x => {
+  if (typed(x, key).length) return x;
   const done = { ...x.done };
   const was = done[key];
-  if (was !== undefined) { delete done[key]; return { ...x, done, amt: x.amt - was }; }
-  if (reached(x, key)) return x;
-  done[key] = x.goal - added(x, key);
-  return { ...x, done, amt: x.amt + done[key] };
+  if (was === undefined) done[key] = x.goal; else delete done[key];
+  return { ...x, done, amt: x.amt + (was === undefined ? x.goal : -was) };
 });
-export const addSaving = (s: State, i: number, key: string, cents: number) =>
-  change(s, i, x => ({ ...x, amt: x.amt + cents, extra: { ...x.extra, [key]: (x.extra?.[key] ?? 0) + cents } }));
-export const undoAdded = (s: State, i: number, key: string) => change(s, i, x => {
+/** Adds (n = -1), edits, or deletes (cents = 0) one typed amount. */
+export const setTyped = (s: State, i: number, key: string, n: number, cents: number) => change(s, i, x => {
+  const list = [...typed(x, key)];
+  const before = list[n] ?? 0;
+  if (n < 0) list.push(cents); else if (cents) list[n] = cents; else list.splice(n, 1);
   const extra = { ...x.extra };
-  const was = extra[key] ?? 0;
   delete extra[key];
-  return { ...x, extra, amt: x.amt - was };
+  return { ...x, extra, log: { ...x.log, [key]: list }, amt: x.amt - before + cents };
 });
 export function togglePlan(s: State, key: string): State {
   const plan = { ...s.plan };
