@@ -3,7 +3,7 @@ import { Sheet } from './Sheet';
 import { Swipe } from './Swipe';
 import { peso, State } from '@/lib/budget';
 import { nextPayday } from '@/lib/payday';
-import { billTotal, dueDate, monthKey, share, toggleBill, togglePlan, toggleSaving, toPay } from '@/lib/plan';
+import { added, addSaving, billTotal, dueDate, finished, monthKey, paidCount, reached, share, toggleBill, undoAdded, togglePlan, toggleSaving, toPay } from '@/lib/plan';
 
 type Props = { s: State; set: (s: State) => void };
 export type Field = [label: string, value: string, type?: string];
@@ -28,6 +28,7 @@ const put = <T,>(list: T[], i: number, item: T) => (i < list.length ? list.map((
 
 export function Savings({ s, set }: Props) {
   const [edit, setEdit] = useState<number | null>(null);
+  const [adding, setAdding] = useState<number | null>(null);
   const { key } = nextPayday(new Date(), s.pay, s.hol);
   const x = edit === null ? undefined : s.save[edit];
   return (<>
@@ -37,11 +38,17 @@ export function Savings({ s, set }: Props) {
       <Swipe key={`${i}-${s.save.length}`} label={g.name} remove={() => set({ ...s, save: s.save.filter((_, n) => n !== i) })}>
       <div className="card goal">
         <button className="head" onClick={() => setEdit(i)}><span>{g.name}<small>Tap to edit</small></span><b>{peso(g.amt)}</b></button>
-        {g.goal > 0 && <label className="switch"><span>Saved {peso(g.goal)} this cutoff</span><input type="checkbox" role="switch" checked={g.done?.[key] !== undefined} onChange={() => set(toggleSaving(s, i, key))} /></label>}
+        {added(g, key) > 0 && <p className="added">Added this cutoff: <b>{peso(added(g, key))}</b>{g.goal > added(g, key) && ` of ${peso(g.goal)}`}
+          {(g.extra?.[key] ?? 0) > 0 && <button onClick={() => set(undoAdded(s, i, key))}>Undo typed</button>}</p>}
+        {g.goal > 0 && <label className="switch"><span>{reached(g, key) ? 'Goal reached this cutoff' : `Add ${peso(g.goal - added(g, key))} to reach goal`}</span>
+          <input type="checkbox" role="switch" checked={reached(g, key)} disabled={reached(g, key) && g.done?.[key] === undefined} onChange={() => set(toggleSaving(s, i, key))} /></label>}
+        <button className="wide" onClick={() => setAdding(i)}>+ Add amount</button>
       </div>
       </Swipe>
     ))}
     <button className="wide dashed" onClick={() => setEdit(s.save.length)}>+ New savings goal</button>
+    {adding !== null && <Editor title={`Add to ${s.save[adding].name}`} close={() => setAdding(null)} fields={[['Amount', '']]}
+      done={([v]) => { if (cents(v) > 0) set(addSaving(s, adding, key, cents(v))); }} />}
     {edit !== null && <Editor title="Savings" close={() => setEdit(null)}
       fields={[['Name', x?.name ?? '', 'text'], ['Current amount', x ? String(x.amt / 100) : ''], ['Save per cutoff (optional)', x?.goal ? String(x.goal / 100) : '']]}
       done={([name, amt, goal]) => set({ ...s, save: put(s.save, edit, { ...x, name: name || 'Savings', amt: cents(amt), goal: cents(goal) }) })}
@@ -62,26 +69,39 @@ export function Bills({ s, set }: Props) {
     <div className="envelope">
       <button className="head" onClick={() => setFund(true)}><span>Set aside so far<small>Tap to edit</small></span><b>{peso(s.fund)}</b></button>
       <progress max={total || 1} value={Math.max(0, s.fund)} />
-      {s.bills.length > 0 && <label className="switch"><span>I set aside {peso(s.plan[key] ?? share(s))} this cutoff</span><input type="checkbox" role="switch" checked={s.plan[key] !== undefined} onChange={() => set(togglePlan(s, key))} /></label>}
+      {(total > 0 || s.plan[key] !== undefined) && <label className="switch"><span>I set aside {peso(s.plan[key] ?? share(s))} this cutoff</span><input type="checkbox" role="switch" checked={s.plan[key] !== undefined} onChange={() => set(togglePlan(s, key))} /></label>}
     </div>
-    <h2>Bills to pay</h2>
-    {s.bills.map((b, i) => {
-      const paid = b.paid?.[monthKey(now)] !== undefined;
-      const due = dueDate(now, b.day);
-      return (
-        <Swipe key={`${i}-${s.bills.length}`} label={b.name} remove={() => set({ ...s, bills: s.bills.filter((_, n) => n !== i) })}>
-        <div className={`card bill ${paid ? 'paid' : ''}`}>
-          <div className="date"><small>{due.toLocaleDateString('en-PH', { month: 'short' })}</small><b>{due.getDate()}</b></div>
-          <button className="head grow" onClick={() => setEdit(i)}><span>{b.name}<small>{paid ? 'Paid this month' : peso(b.amt)}</small></span></button>
-          <input type="checkbox" className="round" aria-label={`${b.name} paid`} checked={paid} onChange={() => set(toggleBill(s, i, monthKey(now)))} />
-        </div>
-        </Swipe>
-      );
+    {[false, true].map(installment => {
+      const group = s.bills.map((b, i) => ({ b, i })).filter(x => !!x.b.term === installment);
+      return group.length > 0 && <div key={String(installment)}>
+        <h2>{installment ? 'Installments (with an end)' : 'Ongoing bills'}</h2>
+        {group.map(({ b, i }) => {
+          const month = monthKey(now);
+          const ticked = b.paid?.[month] !== undefined, done = finished(b), count = paidCount(b);
+          const due = dueDate(now, b.day);
+          return (
+            <Swipe key={`${i}-${s.bills.length}`} label={b.name} remove={() => set({ ...s, bills: s.bills.filter((_, k) => k !== i) })}>
+            <div className={`card bill ${done || ticked ? 'paid' : ''}`}>
+              <div className="date"><small>{done ? 'Done' : due.toLocaleDateString('en-PH', { month: 'short' })}</small><b>{done ? '✓' : due.getDate()}</b></div>
+              <button className="head grow" onClick={() => setEdit(i)}><span>{b.name}
+                <small>{done ? 'Fully paid. Swipe left to delete.' : ticked ? `${peso(b.amt)} · paid this month` : peso(b.amt)}</small>
+                {b.term && <><small>{count} of {b.term} paid · {Math.max(0, b.term - count)} left</small><progress max={b.term} value={count} /></>}</span></button>
+              {(!done || ticked) && <input type="checkbox" className="round" aria-label={`${b.name} paid this month`} checked={ticked} onChange={() => set(toggleBill(s, i, month))} />}
+            </div>
+            </Swipe>
+          );
+        })}
+      </div>;
     })}
     <button className="wide dashed" onClick={() => setEdit(s.bills.length)}>+ New bill</button>
     {edit !== null && <Editor title="Monthly bill" close={() => setEdit(null)}
-      fields={[['Name', x?.name ?? '', 'text'], ['Amount', x ? String(x.amt / 100) : ''], ['Due day (31 means end of month)', x ? String(x.day) : '']]}
-      done={([name, amt, day]) => set({ ...s, bills: put(s.bills, edit, { ...x, name: name || 'Bill', amt: cents(amt), day: Math.min(31, Math.max(1, parseInt(day) || 31)) }) })}
+      fields={[['Name', x?.name ?? '', 'text'], ['Monthly amount', x ? String(x.amt / 100) : ''], ['Due day (31 means end of month)', x ? String(x.day) : ''],
+        ['Total number of payments (leave blank if it never ends)', x?.term ? String(x.term) : ''], ['Payments already made (installments only)', x?.term ? String(paidCount(x)) : '0']]}
+      done={([name, amt, day, term, made]) => {
+        const total = Math.max(0, parseInt(term) || 0);
+        const before = total ? Math.min(total, Math.max(0, parseInt(made) || 0)) - Object.keys(x?.paid ?? {}).length : 0;
+        set({ ...s, bills: put(s.bills, edit, { ...x, name: name || 'Bill', amt: cents(amt), day: Math.min(31, Math.max(1, parseInt(day) || 31)), term: total || undefined, before }) });
+      }}
       remove={x && (() => set({ ...s, bills: s.bills.filter((_, n) => n !== edit) }))} />}
     {fund && <Editor title="Set aside for bills" close={() => setFund(false)} fields={[['Amount', String(s.fund / 100)]]} done={([v]) => set({ ...s, fund: cents(v) })} />}
   </>);

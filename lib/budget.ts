@@ -1,6 +1,6 @@
 export type Entry = { type: 'Input' | 'Edit' | 'Update'; delta: number; bal: number; t: number; note: string };
-export type Saving = { name: string; amt: number; goal: number; done?: Record<string, number> };
-export type Bill = { name: string; amt: number; day: number; paid?: Record<string, number> };
+export type Saving = { name: string; amt: number; goal: number; done?: Record<string, number>; extra?: Record<string, number> };
+export type Bill = { name: string; amt: number; day: number; term?: number; before?: number; paid?: Record<string, number> };
 export type State = { save: Saving[]; bills: Bill[]; fund: number; plan: Record<string, number>; bal: number | null; anchor: number; hist: Entry[]; seen: string[]; skip: string[]; pay: number[]; hol: string[] };
 export const fresh = (): State => ({ bal: null, anchor: 0, hist: [], seen: [], skip: [], pay: [15, 30], hol: [], save: [], bills: [], fund: 0, plan: {} });
 
