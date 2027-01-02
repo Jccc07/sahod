@@ -41,7 +41,7 @@ export function Savings({ s, set }: Props) {
         {g.goal > 0 && <label className="switch"><span>{peso(g.goal)} per cutoff
           <small>{reached(g, key) ? 'Reached this cutoff' : typed(g, key).length ? 'Locked: you added a smaller amount' : 'Not yet saved'}</small></span>
           <input type="checkbox" role="switch" checked={reached(g, key)} disabled={typed(g, key).length > 0} onChange={() => set(toggleSaving(s, i, key))} /></label>}
-        {added(g, key) > 0 && <p className="added">Added this cutoff: <b>{peso(added(g, key))}</b></p>}
+        {typed(g, key) > 0 && <p className="added">Added this cutoff: <b>{peso(added(g, key))}</b></p>}
         <ul>{typed(g, key).map((value, n) => (
           <li key={n}><span className="grow">{peso(value)}</span>
             <button onClick={() => setEntry({ i, n })}>Edit</button>
